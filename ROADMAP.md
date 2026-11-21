@@ -29,6 +29,28 @@ runtimeConnections, approval, verification, recovery, tdef.
 - [ ] 9 Native export — APK/EXE/ZIP with hash/size verification and download
 - [ ] 10 Full E2E proof, cleanup of legacy pages only after parity, system lock
 
+## Master Vision v2 (from TIVO master manifest) — Build mode follows this exactly
+Tenets: One Brain != One Model; manifest composition (no if/else); TDEF + A0–A4 deny-by-default;
+honest telemetry; sealed vault + local autonomy (cloud → client-direct → on-device).
+Gates: A0 read-only=allow; A1 local reversible=allow; A2 cloud reversible=plan approval;
+A3 irreversible/external (deploy, credentials, spend, delete)=boundary approval; A4 system critical=dual approval.
+
+Target layout (src/lib/tivo stays; src/core re-exports it so nothing breaks):
+- [x] src/core/brain, tdef, world (re-export barrels)
+- [x] src/core/capabilities/manifest.ts — 10 capabilities: provides/requires/after/risk
+- [x] src/core/control-plane/security-gates.ts — evaluateGate(A0–A4), legacyRiskToGate
+- [x] src/core/composition/engine.ts — compose(goal) from manifest, reports missing
+- [x] src/local/code-runner.ts — Web Worker JS sandbox (no network, timeout)
+- [x] src/local/device-engine.ts — honest CPU/RAM/storage/WebGPU profile
+- [ ] V1 Wire evaluateGate into world.authorize + tdef (replace LOW/MEDIUM/HIGH decisions)
+- [ ] V2 Register local code-runner as a TDEF runtime ("local.run_js", A1) + evidence
+- [ ] V3 Sealed vault: src/local/sealed-vault.ts (WebCrypto AES-GCM in IndexedDB) + client-direct router
+- [ ] V4 Offline mirror: src/local/db.ts IndexedDB + user-approved sync; precaching sw.js
+- [ ] V5 Chat: slash commands /search /code /web, live preview drawer, mobile bottom bar, profile + storage meter
+- [ ] V6 Local models: detect WebGPU + Ollama :11434 → Brain provider list (local first)
+- [ ] V7 Termux/localhost bridge (:8088 pairing), full offline small LLM
+Then legacy Steps 7–10 above.
+
 ## Lovable resources placement (dynamic, activated when a step needs them)
 AI Gateway → Brain model runtime (last resort). Cloud DB → state plane. Cloud functions →
 World/Control/TDEF adapters. Secrets → credential vault. Storage → artifact resource +
