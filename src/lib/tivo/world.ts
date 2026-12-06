@@ -6,6 +6,7 @@
  * Pure contracts + validation. NO execution, NO side effects happen here.
  */
 import type { Capability } from "./capabilities";
+import { evaluateGate, legacyRiskToGate } from "@/core/control-plane/security-gates";
 
 export const PRIMITIVES = [
   "PERCEIVE", "UNDERSTAND", "ACCESS", "TRANSFORM", "EXECUTE",
@@ -108,7 +109,6 @@ export function authorize(
   ctx: ControlContext,
 ): ControlResult {
   const reasons: string[] = [];
-  if (!ctx.userId) return { decision: "DENY", reasons: ["not_authenticated"] };
   if (affordance.resourceKind !== resource.kind) return { decision: "DENY", reasons: ["affordance_resource_mismatch"] };
   if (resource.ownerId && resource.ownerId !== ctx.userId && !ctx.isAdmin)
     return { decision: "DENY", reasons: ["not_owner"] };
@@ -123,8 +123,19 @@ export function authorize(
   if (ctx.availableCapabilities && !ctx.availableCapabilities.includes(affordance.capability))
     return { decision: "DENY", reasons: [`capability_unavailable:${affordance.capability}`] };
 
-  if (affordance.risk === "HIGH" || (affordance.sideEffect && affordance.risk === "MEDIUM"))
-    return { decision: "REQUIRE_APPROVAL", reasons: [`risk:${affordance.risk}`] };
+  const gateLevel = legacyRiskToGate(affordance.risk, affordance.sideEffect);
+  const gateDecision = evaluateGate(gateLevel, {
+    authenticated: Boolean(ctx.userId),
+    planApproved: false,
+    boundaryApproved: false,
+    dualApproved: false,
+  });
+  if (gateDecision === "DENY")
+    return { decision: "DENY", reasons: [`gate_${gateLevel}_denied`] };
+  if (gateDecision === "REQUIRE_DUAL_APPROVAL")
+    return { decision: "DENY", reasons: [`gate_${gateLevel}_dual_approval_unavailable`] };
+  if (gateDecision === "REQUIRE_APPROVAL")
+    return { decision: "REQUIRE_APPROVAL", reasons: [`gate_${gateLevel}_approval_required`] };
 
   return { decision: "ALLOW", reasons: [] };
 }

@@ -44,6 +44,10 @@
     --sidebar-accent-foreground: 210 20% 85%;
     --sidebar-border: 220 14% 18%;
     --sidebar-ring: 150 80% 45%;
+
+    --google-signin-background: #131314;
+    --google-signin-border: #8E918F;
+    --google-signin-foreground: #E3E3E3;
   }
 }
 
@@ -121,4 +125,22 @@
   box-shadow: 0 0 6px rgba(245,158,11,0.55);
   animation: petal-fall linear infinite;
   pointer-events: none;
+}
+
+.google-signin-button {
+  background-color: var(--google-signin-background);
+  border-color: var(--google-signin-border);
+  color: var(--google-signin-foreground);
+}
+
+.google-signin-button:hover {
+  box-shadow: 0 0 0 1px var(--google-signin-border);
+}
+
+.google-signin-label {
+  font-family: "Google Sans", "Space Grotesk", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
 }

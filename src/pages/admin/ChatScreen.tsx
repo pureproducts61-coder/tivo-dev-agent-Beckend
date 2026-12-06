@@ -731,7 +731,7 @@ export default function ChatScreen() {
     const msg = messages.find((x) => x.id === id);
     if (!msg?.plan || msg.plan.status !== "proposed") return;
     const plan: AgentPlan = { ...msg.plan, status: "running" };
-    patchMsg(id, { plan, progress: "শুরু করছি..." });
+    patchMsg(id, { plan, projectId: selectedProjectId ?? undefined, progress: "শুরু করছি..." });
     setStreaming(true);
     const convId = planConvRef.current ?? conversationId;
     try {
@@ -748,6 +748,7 @@ export default function ChatScreen() {
         pickProject(projectId);
       }
       const pid = projectId;
+      patchMsg(id, { plan, projectId: pid });
       const { ok, report } = await executePlan(plan, {
         call: callModel,
         upload: async (files) => {
@@ -846,6 +847,17 @@ export default function ChatScreen() {
     setMessages((m) => [...m, { id: uid(), role: "system", content, artifacts, ts: Date.now() }]);
   }
 
+  function openPlanPreview(projectId: string | undefined, title: string) {
+    const targetProjectId = projectId || selectedProjectId;
+    if (!targetProjectId) {
+      pushSystem("এই প্ল্যানের প্রজেক্টটি পাওয়া যায়নি। প্রিভিউ খুলতে একটি প্রজেক্ট বেছে নিন।");
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("tivo:open-preview", {
+      detail: { projectId: targetProjectId, title },
+    }));
+  }
+
   function handleEdit(id: string, newText: string) {
     const idx = messages.findIndex((m) => m.id === id);
     if (idx < 0) return;
@@ -921,6 +933,7 @@ export default function ChatScreen() {
             onFeedback={handleFeedback}
             onApprovePlan={approvePlan}
             onCancelPlan={cancelPlan}
+            onOpenPreview={openPlanPreview}
           />
         ))}
 

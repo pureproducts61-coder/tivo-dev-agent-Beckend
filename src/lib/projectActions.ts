@@ -6,7 +6,6 @@
 // their items from `buildProjectActions()` — different presentation, identical
 // business logic. Do NOT re-implement any of these handlers elsewhere.
 // ============================================================================
-import { supabase } from "@/integrations/supabase/client";
 import { logAudit } from "@/lib/audit";
 import type { Artifact } from "@/components/chat/ChatMessage";
 import { ActionIcons, type InputAction } from "@/components/chat/ChatInput";
@@ -173,23 +172,22 @@ export function buildProjectActions(ctx: ProjectActionsCtx): InputAction[] {
       group: "tools",
       label: "Open Preview",
       icon: ActionIcons.Eye,
-      desc: "Live preview in new tab",
-      onClick: () =>
-        withProject("Opening preview", async (id) => {
-          // Must open the SELECTED project's real preview URL — never the TIVO root
-          // and never a fabricated URL.
-          const { data, error } = await supabase
-            .from("projects")
-            .select("public_url")
-            .eq("id", id)
-            .maybeSingle();
-          if (error) throw new Error(error.message);
-          const url = data?.public_url?.trim();
-          if (!url) {
-            throw new Error("এই project-এর কোনো preview URL নেই — আগে Publish করো, তারপর preview খোলা যাবে।");
+      desc: "প্রজেক্টটি অ্যাপের ভেতরে দেখুন",
+      onClick: async () => {
+        try {
+          const project = await ctx.resolveProject();
+          if (!project) {
+            ctx.report('⚠️ প্রিভিউ খোলা যায়নি — উপরের "প্রজেক্ট" বার থেকে একটি প্রজেক্ট বেছে নিন।');
+            return;
           }
-          window.open(url, "_blank", "noopener");
-        }),
+          ctx.report(`👁️ ${project.name} প্রিভিউ লোড হচ্ছে…`);
+          window.dispatchEvent(new CustomEvent("tivo:open-preview", {
+            detail: { projectId: project.id, title: project.name },
+          }));
+        } catch (e: any) {
+          ctx.report(`❌ প্রিভিউ খোলা যায়নি: ${e?.message || "unknown error"}`);
+        }
+      },
     },
     {
       id: "rename",

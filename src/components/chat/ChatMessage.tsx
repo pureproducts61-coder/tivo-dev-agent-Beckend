@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   Copy, Check, Pencil, ChevronDown, ChevronUp, Download, FileText,
-  ThumbsUp, ThumbsDown, MoreVertical, Clock, Coins,
+  ThumbsUp, ThumbsDown, MoreVertical, Clock, Coins, Eye,
 } from "lucide-react";
 
 export interface Artifact {
@@ -33,13 +33,15 @@ export interface ChatMsg {
   cognition?: GoalDissection;
   /** Plan proposed by the agent loop; executed only after the user approves. */
   plan?: AgentPlan;
+  /** Project actually written by this plan; used for its verified preview. */
+  projectId?: string;
   /** Live progress line while an approved plan runs. */
   progress?: string;
 }
 
 function PlanCard({
-  plan, progress, onApprove, onCancel,
-}: { plan: AgentPlan; progress?: string; onApprove?: () => void; onCancel?: () => void }) {
+  plan, progress, onApprove, onCancel, onOpenPreview,
+}: { plan: AgentPlan; progress?: string; onApprove?: () => void; onCancel?: () => void; onOpenPreview?: () => void }) {
   const label: Record<AgentPlan["status"], string> = {
     proposed: "অনুমোদনের অপেক্ষায়", approved: "অনুমোদিত", running: "কাজ চলছে",
     verified: "যাচাই সম্পন্ন", failed: "সম্পূর্ণ হয়নি", cancelled: "বাতিল",
@@ -77,6 +79,15 @@ function PlanCard({
             বাতিল
           </button>
         </div>
+      )}
+      {plan.status === "verified" && (
+        <button
+          onClick={onOpenPreview}
+          className="mt-2 inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground transition hover:bg-accent hover:text-accent-foreground"
+        >
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          লাইভ প্রিভিউ দেখুন
+        </button>
       )}
     </div>
   );
@@ -161,6 +172,7 @@ export function ChatMessage({
   onFeedback,
   onApprovePlan,
   onCancelPlan,
+  onOpenPreview,
 }: {
   msg: ChatMsg;
   streaming?: boolean;
@@ -168,6 +180,7 @@ export function ChatMessage({
   onFeedback?: (id: string, value: "up" | "down") => void;
   onApprovePlan?: (id: string) => void;
   onCancelPlan?: (id: string) => void;
+  onOpenPreview?: (projectId: string | undefined, title: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -273,6 +286,7 @@ export function ChatMessage({
           progress={msg.progress}
           onApprove={() => onApprovePlan?.(msg.id)}
           onCancel={() => onCancelPlan?.(msg.id)}
+          onOpenPreview={() => onOpenPreview?.(msg.projectId, msg.plan?.summary || "Live Preview")}
         />
       )}
       <div className="text-sm leading-relaxed text-zinc-100">

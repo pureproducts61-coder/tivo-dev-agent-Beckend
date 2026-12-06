@@ -6,8 +6,8 @@ type Log = { level: string; text: string; ts: number };
 const SIZES = { mobile: 375, tablet: 768, desktop: 0 } as const;
 
 export function LivePreviewDrawer({
-  open, onClose, title, files,
-}: { open: boolean; onClose: () => void; title?: string; files: SandboxFile[] }) {
+  open, onClose, title, files, loading = false, error,
+}: { open: boolean; onClose: () => void; title?: string; files: SandboxFile[]; loading?: boolean; error?: string }) {
   const [size, setSize] = useState<keyof typeof SIZES>("desktop");
   const [nonce, setNonce] = useState(0);
   const [logs, setLogs] = useState<Log[]>([]);
@@ -42,7 +42,7 @@ export function LivePreviewDrawer({
           <div className="min-w-0 flex-1 px-1">
             <div className="text-sm font-semibold truncate">👁️ {title || "Live preview"}</div>
             <div className={`text-[10px] ${errors ? "text-red-400" : ready ? "text-emerald-400" : "text-zinc-500"}`}>
-              {!bundle.ok ? "চালানো যায়নি" : errors ? `${errors}টি সমস্যা` : ready ? "ঠিকঠাক চলছে" : "লোড হচ্ছে…"}
+              {loading ? "ফাইল লোড হচ্ছে…" : error ? "ফাইল লোড করা যায়নি" : !bundle.ok ? "চালানো যায়নি" : errors ? `${errors}টি সমস্যা` : ready ? "ঠিকঠাক চলছে" : "লোড হচ্ছে…"}
             </div>
           </div>
           <div className="hidden sm:flex items-center">
@@ -56,7 +56,11 @@ export function LivePreviewDrawer({
         </header>
 
         <div className="flex-1 min-h-0 bg-zinc-900 flex justify-center overflow-auto">
-          {bundle.ok ? (
+          {loading ? (
+            <div className="m-auto p-6 text-center text-sm text-zinc-400">প্রজেক্টের ফাইল পড়া হচ্ছে…</div>
+          ) : error ? (
+            <div className="m-auto max-w-md p-6 text-center text-sm text-red-300">{error}</div>
+          ) : bundle.ok ? (
             <iframe
               key={nonce}
               title="TIVO preview"
@@ -74,7 +78,7 @@ export function LivePreviewDrawer({
           <button onClick={() => setShowConsole((v) => !v)} className="w-full h-11 px-3 flex items-center gap-2 text-xs text-zinc-400">
             <Terminal className="w-4 h-4" /> Console
             <span className={`ml-auto px-2 py-0.5 rounded-full ${errors ? "bg-red-900/50 text-red-300" : "bg-emerald-900/30 text-emerald-300"}`}>
-              {errors ? `${errors} error` : "Healthy"}
+              {loading ? "Loading" : error || !bundle.ok ? "Unavailable" : errors ? `${errors} error` : ready ? "Healthy" : "Waiting"}
             </span>
           </button>
           {showConsole && (

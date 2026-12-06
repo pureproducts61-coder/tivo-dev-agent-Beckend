@@ -86,6 +86,9 @@ export function SettingsSheet({
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, "ok" | "fail" | undefined>>({});
   const [constitution, setConstitution] = useState<string | null>(null);
+  const [cacheMessage, setCacheMessage] = useState<string | null>(null);
+  const [dbStatus, setDbStatus] = useState<{ database: string; storage?: string; checkedAt: string } | null>(null);
+  const [dbChecking, setDbChecking] = useState(false);
 
   useEffect(() => {
     const valid = SECTIONS.some((x) => x.id === section);
@@ -155,6 +158,61 @@ export function SettingsSheet({
     navigator.clipboard?.writeText(s.redirectUrl);
     setSavedFlash(true);
     setTimeout(() => setSavedFlash(false), 1200);
+  }
+
+  async function clearLocalCache() {
+    setCacheMessage(null);
+    try {
+      if (!("caches" in window)) {
+        setCacheMessage("এই ব্রাউজারে অফলাইন ক্যাশ পরিষ্কারের সুবিধা নেই।");
+        return;
+      }
+      const names = await window.caches.keys();
+      const results = await Promise.all(names.map((name) => window.caches.delete(name)));
+      const removed = results.filter(Boolean).length;
+      setCacheMessage(removed ? `${removed}টি অফলাইন ক্যাশ পরিষ্কার হয়েছে। লগইন ও সেটিংস অক্ষত আছে।` : "কোনো অফলাইন ক্যাশ ছিল না। লগইন ও সেটিংস অক্ষত আছে।");
+    } catch {
+      setCacheMessage("ক্যাশ পরিষ্কার করা যায়নি। লগইন ও সেটিংস পরিবর্তন করা হয়নি।");
+    }
+  }
+
+  async function exportDiagnostics() {
+    const cacheNames = "caches" in window ? await window.caches.keys().catch(() => []) : [];
+    const report = {
+      app: "TIVO DEV AGENT",
+      generatedAt: new Date().toISOString(),
+      browser: navigator.userAgent,
+      language: navigator.language,
+      online: navigator.onLine,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      cacheNames,
+      database: dbStatus ? { ...dbStatus } : "not checked",
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `tivo-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function checkDatabaseStatus() {
+    setDbChecking(true);
+    try {
+      const response = await fetch(`${BACKEND}/functions/v1/backend-api/health`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error("health check failed");
+      setDbStatus({
+        database: typeof data.database === "string" ? data.database : "unknown",
+        storage: typeof data.storage === "string" ? data.storage : undefined,
+        checkedAt: new Date().toLocaleTimeString("bn-BD"),
+      });
+    } catch {
+      setDbStatus({ database: "unavailable", checkedAt: new Date().toLocaleTimeString("bn-BD") });
+    } finally {
+      setDbChecking(false);
+    }
   }
 
   const linkCls =
@@ -312,17 +370,29 @@ export function SettingsSheet({
           )}
 
           {tab === "advanced" && (
-            <Card title="Legacy tools">
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <Link onClick={onClose} to="/super-admin/app/system" className={linkCls}>⚙️ System</Link>
-                <Link onClick={onClose} to="/super-admin/workspace" className={linkCls}>🤖 AI Workspace</Link>
-                <Link onClick={onClose} to="/super-admin/dashboard" className={linkCls}>📊 Dashboard</Link>
-                <Link onClick={onClose} to="/super-admin/app/users" className={linkCls}>👥 Users</Link>
-              </div>
-              <p className="text-[11px] text-zinc-600">
-                এই screen গুলো compatibility-এর জন্য রাখা — primary navigation-এ নেই।
-              </p>
-            </Card>
+            <>
+              <Card title="Clear Local Cache">
+                <p className="text-[11px] text-zinc-500">শুধু এই ব্রাউজারের অফলাইন অ্যাপ ক্যাশ মুছবে; লগইন, সিক্রেট ও সেটিংস থাকবে।</p>
+                <button onClick={clearLocalCache} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs text-zinc-200 hover:border-amber-700">
+                  <span aria-hidden="true">⌫</span> Clear Local Cache
+                </button>
+                {cacheMessage && <p className="text-[11px] text-zinc-400" role="status">{cacheMessage}</p>}
+              </Card>
+              <Card title="Export Diagnostic Logs">
+                <p className="text-[11px] text-zinc-500">ব্রাউজার, সংযোগ ও ক্যাশের অবস্থা থাকবে; লগইন বা API সিক্রেট থাকবে না।</p>
+                <button onClick={exportDiagnostics} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs text-zinc-200 hover:border-amber-700">
+                  <span aria-hidden="true">⇩</span> Export Diagnostic Logs
+                </button>
+              </Card>
+              <Card title="Database Status">
+                <p className="text-[11px] text-zinc-400" role="status">
+                  {dbChecking ? "ডাটাবেসের অবস্থা যাচাই হচ্ছে…" : dbStatus ? `ডাটাবেস: ${dbStatus.database}${dbStatus.storage ? ` · স্টোরেজ: ${dbStatus.storage}` : ""} · ${dbStatus.checkedAt}` : "এখনো যাচাই করা হয়নি।"}
+                </p>
+                <button onClick={checkDatabaseStatus} disabled={dbChecking} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs text-zinc-200 hover:border-amber-700 disabled:opacity-50">
+                  <span aria-hidden="true">↻</span> {dbChecking ? "Checking…" : "Check Database Status"}
+                </button>
+              </Card>
+            </>
           )}
         </div>
 

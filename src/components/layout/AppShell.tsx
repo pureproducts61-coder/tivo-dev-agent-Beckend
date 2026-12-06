@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   MessageSquare, FolderKanban, CheckSquare, History, Hammer, Activity as ActivityIcon, Cpu,
@@ -8,6 +8,53 @@ import { useSuperAdmin } from "@/contexts/SuperAdminContext";
 import { useAlerts } from "@/hooks/useAlerts";
 import { SettingsSheet } from "./SettingsSheet";
 import { Petals } from "./Petals";
+import { LivePreviewDrawer } from "@/components/preview/LivePreviewDrawer";
+import type { SandboxFile } from "@/lib/tivo/sandboxRunner";
+import { projectBackendCall } from "@/lib/projectActions";
+
+const BACKEND = import.meta.env.VITE_SUPABASE_URL;
+const PREVIEWABLE_FILE = /\.(?:html?|css|m?js|json)$/i;
+
+async function loadProjectPreviewFiles(projectId: string, masterSecret: string): Promise<SandboxFile[]> {
+  const result = await projectBackendCall(
+    masterSecret,
+    "project-manager",
+    `get?id=${encodeURIComponent(projectId)}`,
+    null,
+    "GET",
+  );
+  const rows = Array.isArray(result?.project?.files) ? result.project.files : [];
+  const candidates = rows.filter((file: any) =>
+    typeof file?.path === "string" && PREVIEWABLE_FILE.test(file.path),
+  );
+  const origin = BACKEND ? new URL(BACKEND).origin : "";
+  if (!origin) throw new Error("প্রজেক্ট ফাইলের ঠিকানা পাওয়া যায়নি।");
+
+  const loaded: SandboxFile[] = [];
+  for (let offset = 0; offset < candidates.length; offset += 8) {
+    const batch = candidates.slice(offset, offset + 8);
+    const results = await Promise.all(batch.map(async (file: any): Promise<SandboxFile | null> => {
+      try {
+        if (typeof file.content === "string") return { path: file.path, content: file.content };
+        if (typeof file.url !== "string") return null;
+        const signedUrl = new URL(file.url);
+        if (signedUrl.origin !== origin) return null;
+        const response = await fetch(signedUrl.toString());
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (response.url && new URL(response.url).origin !== origin) return null;
+        return { path: file.path, content: await response.text() };
+      } catch {
+        return null;
+      }
+    }));
+    loaded.push(...results.filter((file): file is SandboxFile => file !== null));
+  }
+
+  if (!loaded.some((file) => /(^|\/)index\.html?$/i.test(file.path))) {
+    throw new Error("প্রজেক্টের index.html পড়া যায়নি বা ফাইলটি নেই।");
+  }
+  return loaded;
+}
 
 // Single source of truth — no duplicate "Tools" section.
 // Legacy Dashboard / Debug / AI Workspace are reachable from the Settings gear.
@@ -266,6 +313,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState("general");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewTitle, setPreviewTitle] = useState("Live Preview");
+  const [previewFiles, setPreviewFiles] = useState<SandboxFile[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | undefined>();
+  const previewRequestRef = useRef(0);
 
   useEffect(() => {
     const h = (e: Event) => {
@@ -275,6 +328,49 @@ export function AppShell({ children }: { children?: ReactNode }) {
     window.addEventListener("tivo:open-settings", h);
     return () => window.removeEventListener("tivo:open-settings", h);
   }, []);
+
+  useEffect(() => {
+    const handlePreview = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId?: string; title?: string }>).detail;
+      const projectId = typeof detail?.projectId === "string" ? detail.projectId : "";
+      const requestId = ++previewRequestRef.current;
+      setPreviewOpen(true);
+      setPreviewTitle(detail?.title || "Live Preview");
+      setPreviewFiles([]);
+      setPreviewError(undefined);
+      if (!projectId) {
+        setPreviewLoading(false);
+        setPreviewError("প্রিভিউয়ের জন্য কোনো প্রজেক্ট বেছে নেওয়া হয়নি।");
+        return;
+      }
+      if (!session?.masterSecret) {
+        setPreviewLoading(false);
+        setPreviewError("প্রিভিউ খুলতে অ্যাডমিন লগইন প্রয়োজন।");
+        return;
+      }
+
+      setPreviewLoading(true);
+      void loadProjectPreviewFiles(projectId, session.masterSecret)
+        .then((files) => {
+          if (requestId === previewRequestRef.current) setPreviewFiles(files);
+        })
+        .catch((error: unknown) => {
+          if (requestId !== previewRequestRef.current) return;
+          setPreviewError(error instanceof Error ? error.message : "প্রজেক্ট ফাইল পড়া যায়নি।");
+        })
+        .finally(() => {
+          if (requestId === previewRequestRef.current) setPreviewLoading(false);
+        });
+    };
+    window.addEventListener("tivo:open-preview", handlePreview);
+    return () => window.removeEventListener("tivo:open-preview", handlePreview);
+  }, [session?.masterSecret]);
+
+  function closePreview() {
+    previewRequestRef.current += 1;
+    setPreviewOpen(false);
+    setPreviewLoading(false);
+  }
   const { unreadCount } = useAlerts();
 
   if (!session) {
@@ -335,6 +431,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <MobileDrawer open={drawer} onClose={() => setDrawer(false)} />
       <AlertsPanel open={alertsOpen} onClose={() => setAlertsOpen(false)} />
       <SettingsSheet open={settingsOpen} section={settingsSection} onClose={() => setSettingsOpen(false)} />
+      <LivePreviewDrawer
+        open={previewOpen}
+        onClose={closePreview}
+        title={previewTitle}
+        files={previewFiles}
+        loading={previewLoading}
+        error={previewError}
+      />
     </div>
   );
 }
