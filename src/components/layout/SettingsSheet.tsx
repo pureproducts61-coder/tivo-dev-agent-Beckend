@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
 import { CredentialVault, ModelVault, RuntimeVault } from "@/components/layout/ResourceVault";
 import { useSuperAdmin } from "@/contexts/SuperAdminContext";
 import { PROVIDER_REGISTRY, type CredentialKey } from "@/lib/providers";
@@ -110,16 +109,24 @@ export function SettingsSheet({
     } catch {}
   }, [open]);
 
-  // Canonical constitution lives in the DB — read-only preview here.
+  // The constitution is available only through the super-admin-checked backend route.
   useEffect(() => {
     if (!open || tab !== "ai" || constitution !== null) return;
-    supabase
-      .from("ai_constitution")
-      .select("body")
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => setConstitution((data as any)?.body ?? ""));
-  }, [open, tab, constitution]);
+    const controller = new AbortController();
+    fetch(`${BACKEND}/functions/v1/backend-api/ai-constitution`, {
+      headers: session?.masterSecret ? { "x-master-secret": session.masterSecret } : {},
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load private instructions");
+        const data = await response.json();
+        if (!controller.signal.aborted) setConstitution(typeof data?.body === "string" ? data.body : "");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setConstitution("");
+      });
+    return () => controller.abort();
+  }, [open, tab, constitution, session?.masterSecret]);
 
   if (!open) return null;
 
@@ -295,7 +302,7 @@ export function SettingsSheet({
               </Card>
               <Card title="AI Constitution (read-only)">
                 <pre className="text-[10px] text-zinc-400 whitespace-pre-wrap max-h-40 overflow-y-auto">
-                  {constitution === null ? "Loading…" : constitution || "DB-তে constitution পাওয়া যায়নি — fallback ব্যবহার হচ্ছে।"}
+                  {constitution === null ? "Loading…" : constitution || "ব্যক্তিগত নির্দেশনা নিরাপদ সার্ভার থেকে পড়া যায়নি।"}
                 </pre>
               </Card>
             </>

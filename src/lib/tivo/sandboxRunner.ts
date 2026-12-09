@@ -6,6 +6,35 @@
  */
 export interface SandboxFile { path: string; content: string }
 export interface BundleResult { ok: boolean; html: string; error?: string; inlined: string[]; missing: string[] }
+export type SandboxLogLevel = "log" | "info" | "warn" | "error" | "ready";
+export interface SandboxLog { level: SandboxLogLevel; text: string; ts: number }
+
+export function isTrustedPreviewSource(
+  source: MessageEventSource | null,
+  frame: Window | null,
+): boolean {
+  return frame !== null && source === frame;
+}
+
+export function parseSandboxLog(data: unknown): SandboxLog | null {
+  if (!data || typeof data !== "object") return null;
+  const message = data as Record<string, unknown>;
+  const levels: SandboxLogLevel[] = ["log", "info", "warn", "error", "ready"];
+  if (
+    message.type !== "TIVO_SANDBOX_LOG" ||
+    typeof message.level !== "string" ||
+    !levels.includes(message.level as SandboxLogLevel) ||
+    typeof message.text !== "string" ||
+    typeof message.ts !== "number" ||
+    !Number.isFinite(message.ts)
+  ) return null;
+
+  return {
+    level: message.level as SandboxLogLevel,
+    text: message.text.slice(0, 2000),
+    ts: message.ts,
+  };
+}
 
 const norm = (p: string) => p.replace(/^\.?\//, "").replace(/^\/+/, "");
 

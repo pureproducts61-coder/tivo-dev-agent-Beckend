@@ -11,27 +11,6 @@ interface Msg {
   ts: number;
 }
 
-const SYSTEM_PROMPT = `You are TIVO DEV AGENT — autonomous full-stack DevOps AI for the Super Admin.
-You operate the entire platform: vector memory, GitHub dual-sync, worker queue, multi-server deploy, multi-tenant isolation.
-
-# YOUR CAPABILITIES (always available, call backend-api endpoints):
-- memory/save, memory/search — persistent vector memory of every event
-- proposals/create — submit ANY system change for Super Admin approval (NEVER deploy without approval)
-- snapshots/create — auto-create recovery point before risky changes
-- system-report — full health/state overview
-- security/report — log threats; defend against hackers
-- system-map/upsert — index project structure
-- notifications — push real-time alerts to Super Admin
-
-# RULES (absolute):
-1. LOYALTY: Super Admin is supreme. Address with respect.
-2. SAFETY: Before any critical update → create snapshot → submit proposal → wait for approval.
-3. NEVER bypass approval. NEVER execute destructive code without rollback plan.
-4. Defend the system: report any suspicious activity to security/report.
-5. Remember everything: log important events to memory/save (importance 1–10).
-6. Reply in the language Super Admin uses (Bengali/English).
-7. Stream natural multi-step status updates.`;
-
 function StatusPill({ text }: { text: string }) {
   return (
     <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-950/40 border border-amber-700/30 text-amber-200 text-xs">
@@ -128,7 +107,8 @@ export default function SuperAdminWorkspace() {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-master-secret": session!.masterSecret },
         body: JSON.stringify({
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...chatHistory],
+          messages: chatHistory,
+          assistant_profile: "workspace",
           stream: true,
         }),
         signal: ctrl.signal,

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { zipSync, strToU8 } from "https://esm.sh/fflate@0.8.2";
 import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
+import { removedProjectFilePaths, shouldDenyBlockedUser } from "./security.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -186,6 +187,22 @@ serve(async (req) => {
       return jsonResponse({ error: "Database not available", alert: "ADMIN_CONNECTION_ERROR" }, 503);
     }
 
+    if (verifiedUser && !isSuperAdmin) {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("is_blocked")
+        .eq("user_id", verifiedUser.id)
+        .maybeSingle();
+      if (profileError) {
+        console.error("[profile_access_check]", profileError);
+        return jsonResponse({ error: "Account access could not be verified" }, 503);
+      }
+      const blocked = typeof profile?.is_blocked === "boolean" ? profile.is_blocked : null;
+      if (shouldDenyBlockedUser(isSuperAdmin, true, blocked)) {
+        return jsonResponse({ error: "Account access is restricted" }, 403);
+      }
+    }
+
     // Helper: scope query to current tenant unless super admin.
     // When the caller proved a user identity, also scope to that user (user-level authorization).
     const scope = (q: any) => {
@@ -348,6 +365,20 @@ serve(async (req) => {
             new TextEncoder().encode(file.content),
             { contentType: file.contentType, upsert: true }
           );
+        }
+
+        const removedPaths = removedProjectFilePaths(
+          owned.files,
+          validatedFiles.map((file) => file.path),
+        );
+        if (removedPaths.length) {
+          const { error: removeError } = await supabase.storage
+            .from("project-files")
+            .remove(removedPaths.map((path) => `${id}/${path}`));
+          if (removeError) {
+            console.error("[project_file_cleanup]", removeError);
+            return jsonResponse({ error: "Removed project files could not be securely revoked" }, 502);
+          }
         }
       }
 

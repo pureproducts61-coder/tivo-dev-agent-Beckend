@@ -795,6 +795,25 @@ serve(async (req) => {
       await supabase.from("audit_logs").insert({ tenant_id: writeTenant, actor, action: act, target, details, ip });
     }
 
+    if (action === "ai-constitution" && req.method === "GET") {
+      if (!isSA) return jsonResponse({ error: "Super Admin only" }, 403);
+      const constitutionDb = tryGetSupabase();
+      if (!constitutionDb) return jsonResponse({ error: "Database unavailable" }, 503);
+      const { data, error } = await constitutionDb
+        .from("ai_constitution")
+        .select("body,version")
+        .eq("is_active", true)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) {
+        console.error("[constitution_read]", error);
+        return jsonResponse({ error: "Private instructions could not be loaded" }, 503);
+      }
+      try { await audit("super_admin", "ai_constitution.read", data?.version || "active", {}); } catch {}
+      return jsonResponse({ body: data?.body || "", version: data?.version || null });
+    }
+
     // ============================================================
     // === EXECUTION BRIDGE (job_queue) — Cloud Brain → Replit Hands ===
     // The Brain enqueues a real job; a real worker claims it. Nothing here

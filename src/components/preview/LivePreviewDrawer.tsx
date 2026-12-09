@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X, RefreshCw, ExternalLink, Smartphone, Tablet, Monitor, Terminal } from "lucide-react";
-import { bundleProject, type SandboxFile } from "@/lib/tivo/sandboxRunner";
+import { bundleProject, isTrustedPreviewSource, parseSandboxLog, type SandboxFile } from "@/lib/tivo/sandboxRunner";
 
 type Log = { level: string; text: string; ts: number };
 const SIZES = { mobile: 375, tablet: 768, desktop: 0 } as const;
@@ -12,13 +12,17 @@ export function LivePreviewDrawer({
   const [nonce, setNonce] = useState(0);
   const [logs, setLogs] = useState<Log[]>([]);
   const [showConsole, setShowConsole] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const bundle = useMemo(() => bundleProject(files), [files]);
 
   useEffect(() => { setLogs([]); }, [nonce, files]);
   useEffect(() => {
     if (!open) return;
     const h = (e: MessageEvent) => {
-      if (e.data?.type === "TIVO_SANDBOX_LOG") setLogs((l) => [...l.slice(-199), e.data]);
+      const frame = iframeRef.current?.contentWindow ?? null;
+      if (!isTrustedPreviewSource(e.source, frame)) return;
+      const log = parseSandboxLog(e.data);
+      if (log) setLogs((current) => [...current.slice(-199), log]);
     };
     window.addEventListener("message", h);
     return () => window.removeEventListener("message", h);
@@ -62,6 +66,7 @@ export function LivePreviewDrawer({
             <div className="m-auto max-w-md p-6 text-center text-sm text-red-300">{error}</div>
           ) : bundle.ok ? (
             <iframe
+              ref={iframeRef}
               key={nonce}
               title="TIVO preview"
               srcDoc={bundle.html}
